@@ -48,9 +48,6 @@ final class SkinFetchTask extends AsyncTask{
 		private int $timeout
 	){
 		$allowedHostsJson = json_encode($allowedHosts, JSON_THROW_ON_ERROR);
-		if(!is_string($allowedHostsJson)){
-			throw new \RuntimeException("Failed to encode skin URL host allowlist");
-		}
 		$this->allowedHostsJson = $allowedHostsJson;
 	}
 
