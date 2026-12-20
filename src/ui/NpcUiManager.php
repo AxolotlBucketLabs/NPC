@@ -6,6 +6,7 @@ namespace AxolotlBucketLabs\NPC\ui;
 
 use AxolotlBucketLabs\NPC\manager\NpcManager;
 use AxolotlBucketLabs\NPC\model\EmoteCatalog;
+use AxolotlBucketLabs\NPC\model\NpcDefinition;
 use AxolotlBucketLabs\NPC\model\VanillaMobCatalog;
 use AxolotlBucketLabs\NPC\model\VanillaParticleCatalog;
 use AxolotlBucketLabs\NPC\model\VanillaSoundCatalog;
@@ -30,8 +31,11 @@ use function array_slice;
 use function array_values;
 use function ceil;
 use function count;
+use function is_finite;
 use function in_array;
 use function is_numeric;
+use function max;
+use function min;
 use function str_contains;
 use function sort;
 use function strtolower;
@@ -47,6 +51,14 @@ final class NpcUiManager{
 	/** @param array<string, scalar> $parameters */
 	private function t(string $key, array $parameters = []) : string{
 		return $this->translator->translate($key, $parameters);
+	}
+
+	private function numberWithinRange(string $value, float $minimum, float $maximum) : ?float{
+		if(!is_numeric($value)){
+			return null;
+		}
+		$number = (float) $value;
+		return is_finite($number) && $number >= $minimum && $number <= $maximum ? $number : null;
 	}
 
 	public function openMain(Player $player) : void{
@@ -449,11 +461,15 @@ final class NpcUiManager{
 			$elements,
 			function(Player $player, CustomFormResponse $response) use ($id, $nametagVisibilityValues) : void{
 				$name = trim($response->getString("name"));
-				$this->manager->setLines($id, 1, $name);
-				if(is_numeric($response->getString("scale"))){
-					$this->manager->setScale($id, (float) $response->getString("scale"));
+				$scale = $this->numberWithinRange($response->getString("scale"), 0.1, 4.0);
+				$visibility = $nametagVisibilityValues[$response->getInt("nametag_visibility")] ?? null;
+				if($name === "" || $scale === null || $visibility === null){
+					$player->sendMessage(TextFormat::RED . $this->t("ui.form_invalid"));
+					return;
 				}
-				$this->manager->setNametagVisibility($id, $nametagVisibilityValues[$response->getInt("nametag_visibility")] ?? "always");
+				$this->manager->setLines($id, 1, $name);
+				$this->manager->setScale($id, $scale);
+				$this->manager->setNametagVisibility($id, $visibility);
 				$player->sendMessage(TextFormat::GREEN . $this->t("ui.updated", ["id" => $id]));
 				$this->openEdit($player, $id);
 			},
@@ -553,7 +569,7 @@ final class NpcUiManager{
 						$this->openPlayerSkin($player, $id);
 						break;
 					case 3:
-						$ok = $this->manager->setSkinUrl($id, "") && $this->manager->setSkinFile($id, "");
+						$ok = $this->manager->setSkinFile($id, "");
 						$player->sendMessage($ok ? TextFormat::GREEN . $this->t("ui.custom_skin_cleared") : TextFormat::RED . $this->t("ui.custom_skin_clear_failed"));
 						$this->openAppearance($player, $id);
 						break;
@@ -589,7 +605,7 @@ final class NpcUiManager{
 					return;
 				}
 				if($action === "current"){
-					$ok = $this->manager->setSkinUrl($id, "") && $this->manager->setSkinFromPlayer($player, $id);
+					$ok = $this->manager->setSkinFromPlayer($player, $id);
 					$player->sendMessage($ok ? TextFormat::GREEN . $this->t("ui.current_skin_saved") : TextFormat::RED . $this->t("ui.current_skin_save_failed"));
 					$this->openAppearance($player, $id);
 					return;
@@ -597,7 +613,7 @@ final class NpcUiManager{
 				if(str_starts_with($action, "player:")){
 					$name = substr($action, 7);
 					$target = $player->getServer()->getPlayerExact($name);
-					$ok = $target !== null && $this->manager->setSkinUrl($id, "") && $this->manager->setSkinFromPlayer($target, $id);
+					$ok = $target !== null && $this->manager->setSkinFromPlayer($target, $id);
 					$player->sendMessage($ok ? TextFormat::GREEN . $this->t("ui.other_skin_saved", ["name" => $name]) : TextFormat::RED . $this->t("ui.other_skin_save_failed"));
 					$this->openAppearance($player, $id);
 				}
@@ -618,7 +634,7 @@ final class NpcUiManager{
 				new Input("file", $this->t("ui.skin_file"), "skin.rgba", $definition->getSkinFile())
 			],
 			function(Player $player, CustomFormResponse $response) use ($id) : void{
-				$ok = $this->manager->setSkinUrl($id, "") && $this->manager->setSkinFile($id, trim($response->getString("file")));
+				$ok = $this->manager->setSkinFile($id, trim($response->getString("file")));
 				$player->sendMessage($ok ? TextFormat::GREEN . $this->t("ui.local_skin_updated") : TextFormat::RED . $this->t("ui.local_skin_update_failed"));
 				$this->openAppearance($player, $id);
 			},
@@ -638,7 +654,7 @@ final class NpcUiManager{
 				new Input("url", $this->t("ui.skin_url"), "https://textures.minecraft.net/...", $definition->getSkinUrl())
 			],
 			function(Player $player, CustomFormResponse $response) use ($id) : void{
-				$ok = $this->manager->setSkinFile($id, "") && $this->manager->setSkinUrl($id, trim($response->getString("url")));
+				$ok = $this->manager->setSkinUrl($id, trim($response->getString("url")));
 				$player->sendMessage($ok ? TextFormat::GREEN . $this->t("ui.skin_url_updated") : TextFormat::RED . $this->t("ui.skin_url_update_failed"));
 				$this->openAppearance($player, $id);
 			},
@@ -689,7 +705,11 @@ final class NpcUiManager{
 				new Dropdown("mode", $this->t("ui.mode"), [$this->t("ui.shared"), $this->t("ui.separate")], max(0, array_search($definition->getInteractionMode(), $values, true)))
 			],
 			function(Player $player, CustomFormResponse $response) use ($id, $values) : void{
-				$this->manager->setInteractionMode($id, $values[$response->getInt("mode")] ?? "shared");
+				$mode = $values[$response->getInt("mode")] ?? null;
+				if($mode === null || !$this->manager->setInteractionMode($id, $mode)){
+					$player->sendMessage(TextFormat::RED . $this->t("ui.form_invalid"));
+					return;
+				}
 				$player->sendMessage(TextFormat::GREEN . $this->t("cmd.interaction_updated"));
 				$this->openInteraction($player, $id);
 			},
@@ -796,9 +816,17 @@ final class NpcUiManager{
 			$this->t("ui.actor_animation_title", ["id" => $id]),
 			$elements,
 			function(Player $player, CustomFormResponse $response) use ($id, $actorValues, $triggerValues, $canAnimateSound) : void{
-				$interval = is_numeric($response->getString("interval")) ? max(1, (int) $response->getString("interval")) : 100;
-				$trigger = $triggerValues[$response->getInt("trigger")] ?? "timer";
-				$this->manager->setAnimation($id, $actorValues[$response->getInt("actor")] ?? "none", "", $interval, $trigger);
+				$intervalValue = $this->numberWithinRange($response->getString("interval"), 1.0, 86400.0);
+				$actor = $actorValues[$response->getInt("actor")] ?? null;
+				$trigger = $triggerValues[$response->getInt("trigger")] ?? null;
+				if($intervalValue === null || (float) (int) $intervalValue !== $intervalValue || $actor === null || $trigger === null){
+					$player->sendMessage(TextFormat::RED . $this->t("ui.form_invalid"));
+					return;
+				}
+				if(!$this->manager->setAnimation($id, $actor, "", (int) $intervalValue, $trigger)){
+					$player->sendMessage(TextFormat::RED . $this->t("ui.form_invalid"));
+					return;
+				}
 				if($canAnimateSound){
 					$this->manager->setBoolean($id, "animation_sound", $response->getBool("animation_sound"));
 				}
@@ -830,7 +858,11 @@ final class NpcUiManager{
 						return;
 					}
 				}
-				$cooldown = is_numeric($response->getString("cooldown")) ? max(0.0, (float) $response->getString("cooldown")) : 60.0;
+				$cooldown = $this->numberWithinRange($response->getString("cooldown"), 1.0, 86400.0);
+				if($cooldown === null || ($response->getBool("enabled") && $pool === [])){
+					$player->sendMessage(TextFormat::RED . $this->t("ui.form_invalid"));
+					return;
+				}
 				$this->manager->setEmotePool($id, $pool, $response->getBool("enabled"), $cooldown);
 				$player->sendMessage(TextFormat::GREEN . $this->t("ui.random_emotes_updated"));
 				$this->openAnimation($player, $id);
@@ -1019,8 +1051,13 @@ final class NpcUiManager{
 				new Input("spread", $this->t("ui.particle_spread"), "0.35", (string) $definition->getParticleSpread())
 			],
 			function(Player $player, CustomFormResponse $response) use ($id) : void{
-				$count = is_numeric($response->getString("count")) ? (int) $response->getString("count") : 8;
-				$spread = is_numeric($response->getString("spread")) ? (float) $response->getString("spread") : 0.35;
+				$countValue = $this->numberWithinRange($response->getString("count"), 1.0, 64.0);
+				$spread = $this->numberWithinRange($response->getString("spread"), 0.0, 2.0);
+				if($countValue === null || (float) (int) $countValue !== $countValue || $spread === null){
+					$player->sendMessage(TextFormat::RED . $this->t("ui.form_invalid"));
+					return;
+				}
+				$count = (int) $countValue;
 				$this->manager->setParticleSettings($id, $count, $spread);
 				$this->openParticleSettings($player, $id);
 			},
@@ -1098,10 +1135,13 @@ final class NpcUiManager{
 				new Input("rotation_distance", $this->t("ui.look_at_distance"), "64", (string) $definition->getRotationDistance())
 			],
 			function(Player $player, CustomFormResponse $response) use ($id) : void{
-				$this->manager->setBoolean($id, "rotate", $response->getBool("rotate"));
-				if(is_numeric($response->getString("rotation_distance"))){
-					$this->manager->setRotationDistance($id, max(0.0, (float) $response->getString("rotation_distance")));
+				$distance = $this->numberWithinRange($response->getString("rotation_distance"), 0.0, 256.0);
+				if($distance === null){
+					$player->sendMessage(TextFormat::RED . $this->t("ui.form_invalid"));
+					return;
 				}
+				$this->manager->setBoolean($id, "rotate", $response->getBool("rotate"));
+				$this->manager->setRotationDistance($id, $distance);
 				$player->sendMessage(TextFormat::GREEN . $this->t("ui.look_at_updated"));
 				$this->openEdit($player, $id);
 			},
@@ -1189,12 +1229,12 @@ final class NpcUiManager{
 			],
 			function(Player $player, CustomFormResponse $response) use ($id, $definition) : void{
 				$host = trim($response->getString("host"));
-				$port = is_numeric($response->getString("port")) ? max(1, (int) $response->getString("port")) : 19132;
-				if($host === ""){
-					$player->sendMessage(TextFormat::RED . $this->t("ui.query_host_required"));
+				$portValue = $this->numberWithinRange($response->getString("port"), 1.0, 65535.0);
+				if(!NpcDefinition::isValidQueryHost($host) || $portValue === null || (float) (int) $portValue !== $portValue){
+					$player->sendMessage(TextFormat::RED . $this->t("ui.form_invalid"));
 					return;
 				}
-				$this->manager->setPlayerCount($id, "query", "", $host, $port, $definition->getQueryInterval());
+				$this->manager->setPlayerCount($id, "query", "", $host, (int) $portValue, $definition->getQueryInterval());
 				$player->sendMessage(TextFormat::GREEN . $this->t("ui.player_count_query_updated"));
 				$this->openPlayerCount($player, $id);
 			},
@@ -1243,7 +1283,12 @@ final class NpcUiManager{
 			],
 			function(Player $player, CustomFormResponse $response) use ($npcId) : void{
 				$query = trim($response->getString("query"));
-				$page = is_numeric($response->getString("page")) ? max(1, (int) $response->getString("page")) : 1;
+				$pageNumber = $this->numberWithinRange($response->getString("page"), 1.0, (float) (int) ceil(EmoteCatalog::count() / 24));
+				if($pageNumber === null || (float) (int) $pageNumber !== $pageNumber){
+					$player->sendMessage(TextFormat::RED . $this->t("ui.form_invalid"));
+					return;
+				}
+				$page = (int) $pageNumber;
 				$this->openEmoteResults($player, $npcId, $query, $page - 1);
 			},
 			static function(Player $player) : void{}
@@ -1252,6 +1297,7 @@ final class NpcUiManager{
 
 	private function openEmoteResults(Player $player, ?string $npcId, string $query, int $page) : void{
 		$pageSize = 24;
+		$page = min(max(0, $page), max(0, (int) ceil(EmoteCatalog::count() / $pageSize) - 1));
 		$matches = EmoteCatalog::search($query, $pageSize + 1, $page * $pageSize);
 		$hasNext = count($matches) > $pageSize;
 		if($hasNext){
@@ -1328,8 +1374,13 @@ final class NpcUiManager{
 			],
 			function(Player $player, CustomFormResponse $response) use ($npcId, $uuid) : void{
 				$triggers = ["timer", "spawn", "right_click", "left_click"];
-				$interval = is_numeric($response->getString("interval")) ? max(1, (int) $response->getString("interval")) : 100;
-				$trigger = $triggers[$response->getInt("trigger")] ?? "timer";
+				$intervalValue = $this->numberWithinRange($response->getString("interval"), 1.0, 86400.0);
+				$trigger = $triggers[$response->getInt("trigger")] ?? null;
+				if($intervalValue === null || (float) (int) $intervalValue !== $intervalValue || $trigger === null){
+					$player->sendMessage(TextFormat::RED . $this->t("ui.form_invalid"));
+					return;
+				}
+				$interval = (int) $intervalValue;
 				if($this->manager->setAnimation($npcId, "emote", $uuid, $interval, $trigger)){
 					$player->sendMessage(TextFormat::GREEN . $this->t("cmd.emote_updated"));
 					$this->openAnimation($player, $npcId);

@@ -19,6 +19,9 @@ use function imagesy;
 use function intval;
 use function is_array;
 use function is_string;
+use function json_decode;
+use function json_encode;
+use function in_array;
 use function parse_url;
 use function preg_match;
 use function round;
@@ -29,24 +32,34 @@ use function trim;
 use const FILTER_FLAG_NO_PRIV_RANGE;
 use const FILTER_FLAG_NO_RES_RANGE;
 use const FILTER_VALIDATE_IP;
+use const JSON_THROW_ON_ERROR;
 
 /** Downloads and normalizes a direct PNG/RGBA skin off the server thread. */
 final class SkinFetchTask extends AsyncTask{
+	private string $allowedHostsJson;
+
 	/** @param list<string> $allowedHosts */
 	public function __construct(
 		private string $pluginName,
 		private string $npcId,
 		private string $url,
-		private array $allowedHosts,
+		array $allowedHosts,
 		private int $maxBytes,
 		private int $timeout
-	){ }
+	){
+		$allowedHostsJson = json_encode($allowedHosts, JSON_THROW_ON_ERROR);
+		if(!is_string($allowedHostsJson)){
+			throw new \RuntimeException("Failed to encode skin URL host allowlist");
+		}
+		$this->allowedHostsJson = $allowedHostsJson;
+	}
 
 	public function onRun() : void{
 		$parts = parse_url($this->url);
 		$host = is_array($parts) && is_string($parts["host"] ?? null) ? strtolower($parts["host"]) : "";
 		$port = is_array($parts) && isset($parts["port"]) ? $parts["port"] : 443;
-		if($host === "" || $port !== 443 || !in_array($host, $this->allowedHosts, true) || !$this->isPublicHost($host)){
+		$allowedHosts = json_decode($this->allowedHostsJson, true);
+		if($host === "" || $port !== 443 || !is_array($allowedHosts) || !in_array($host, $allowedHosts, true) || !$this->isPublicHost($host)){
 			$this->setResult(["ok" => false, "error" => "host is not allowed"]);
 			return;
 		}

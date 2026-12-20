@@ -6,6 +6,7 @@ namespace AxolotlBucketLabs\NPC\command;
 
 use AxolotlBucketLabs\NPC\manager\NpcManager;
 use AxolotlBucketLabs\NPC\model\EmoteCatalog;
+use AxolotlBucketLabs\NPC\model\NpcDefinition;
 use AxolotlBucketLabs\NPC\model\VanillaMobCatalog;
 use AxolotlBucketLabs\NPC\translation\Translator;
 use AxolotlBucketLabs\NPC\ui\NpcUiManager;
@@ -13,6 +14,7 @@ use pocketmine\command\CommandSender;
 use pocketmine\player\Player;
 use pocketmine\utils\TextFormat;
 use function array_shift;
+use function ctype_digit;
 use function count;
 use function implode;
 use function in_array;
@@ -625,9 +627,21 @@ final class NpcCommandHandler{
 			$sender->sendMessage(TextFormat::YELLOW . $this->t("cmd.playercount_usage"));
 			return true;
 		}
+		$portValue = 19132;
+		if($port !== null){
+			if(!ctype_digit($port) || (int) $port < 1 || (int) $port > 65535){
+				$sender->sendMessage(TextFormat::YELLOW . $this->t("cmd.playercount_usage"));
+				return true;
+			}
+			$portValue = (int) $port;
+		}
 		$world = $mode === "world" ? $target : "";
 		$host = $mode === "query" ? $target : "";
-		$ok = $this->manager->setPlayerCount($id, $mode, $world, $host, $port !== null && is_numeric($port) ? (int) $port : 19132);
+		if(($mode === "world" && trim($world) === "") || ($mode === "query" && !NpcDefinition::isValidQueryHost($host))){
+			$sender->sendMessage(TextFormat::YELLOW . $this->t("cmd.playercount_usage"));
+			return true;
+		}
+		$ok = $this->manager->setPlayerCount($id, $mode, $world, $host, $portValue);
 		$sender->sendMessage($ok ? TextFormat::GREEN . $this->t("cmd.playercount_updated") : TextFormat::RED . $this->t("cmd.not_found"));
 		return true;
 	}

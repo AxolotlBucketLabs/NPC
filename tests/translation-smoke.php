@@ -14,7 +14,7 @@ $readMessages = static function(string $path) : array{
 	if($contents === false){
 		throw new RuntimeException("Could not read {$path}");
 	}
-	if(preg_match_all('/^([A-Za-z0-9_.]+):\s+"(.*)"$/m', $contents, $matches, PREG_SET_ORDER) === false){
+	if(preg_match_all('/^([A-Za-z0-9_.]+):\s+"(.*)"\r?$/m', $contents, $matches, PREG_SET_ORDER) === false){
 		throw new RuntimeException("Could not parse {$path}");
 	}
 	$messages = [];

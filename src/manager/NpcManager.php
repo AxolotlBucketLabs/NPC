@@ -26,12 +26,14 @@ use pocketmine\player\Player;
 use pocketmine\utils\TextFormat;
 use pocketmine\entity\Location;
 use AxolotlBucketLabs\NPC\Main;
+use InvalidArgumentException;
 use function array_filter;
 use function array_values;
 use function is_finite;
 use function is_int;
 use function is_object;
 use function mt_rand;
+use function parse_url;
 use function count;
 use function ctype_digit;
 use function floor;
@@ -235,6 +237,9 @@ final class NpcManager{
 	}
 
 	public function create(Player $player, string $id, string $displayName) : NpcDefinition{
+		if(isset($this->definitions[$id])){
+			throw new InvalidArgumentException("NPC '$id' already exists");
+		}
 		$definition = new NpcDefinition(
 			$id,
 			$player->getWorld()->getFolderName(),
@@ -258,7 +263,6 @@ final class NpcManager{
 		}else{
 			$this->plugin->getLogger()->warning("Player skin for NPC '$id' could not be persisted. The live NPC will use the current skin until the next restart.");
 		}
-		$this->remove($id);
 		$this->definitions[$id] = $definition;
 		$this->save();
 		$this->spawn($definition, $playerSkin);
@@ -569,10 +573,11 @@ final class NpcManager{
 
 	public function setSkinFile(string $id, string $file) : bool{
 		$definition = $this->definitions[$id] ?? null;
-		if($definition === null || !VanillaMobCatalog::isHuman($definition->getEntityType())){
+		if($definition === null || !VanillaMobCatalog::isHuman($definition->getEntityType()) || !$this->assets->isValidSkinFile($file)){
 			return false;
 		}
 		$definition->setSkinFile($file);
+		$definition->setSkinUrl("");
 		$definition->setSkinDataFile("");
 		$this->save();
 		$this->respawn($id);
@@ -590,6 +595,7 @@ final class NpcManager{
 			return false;
 		}
 		$definition->setSkinFile($stored["skin"]);
+		$definition->setSkinUrl("");
 		$definition->setCapeFile($stored["cape"]);
 		$definition->setGeometry($stored["geometry-name"], $stored["geometry-data"]);
 		$definition->setSkinDataFile($stored["skin-data"]);
@@ -673,7 +679,8 @@ final class NpcManager{
 
 	public function setSkinUrl(string $id, string $url) : bool{
 		$definition = $this->definitions[$id] ?? null;
-		if($definition === null || !VanillaMobCatalog::isHuman($definition->getEntityType())){
+		$url = trim($url);
+		if($definition === null || !VanillaMobCatalog::isHuman($definition->getEntityType()) || !NpcDefinition::isValidSkinUrl($url) || ($url !== "" && !$this->isAllowedSkinUrl($url))){
 			return false;
 		}
 		$definition->setSkinUrl($url);
@@ -688,7 +695,8 @@ final class NpcManager{
 
 	public function setPlayerCount(string $id, string $mode, string $world = "", string $host = "", int $port = 19132, int $interval = 200) : bool{
 		$definition = $this->definitions[$id] ?? null;
-		if($definition === null){
+		$mode = strtolower(trim($mode));
+		if($definition === null || !in_array($mode, ["none", "server", "world", "query"], true) || ($mode === "world" && trim($world) === "") || ($mode === "query" && (!NpcDefinition::isValidQueryHost($host) || $port < 1 || $port > 65535))){
 			return false;
 		}
 		$definition->setPlayerCountMode($mode);
@@ -700,7 +708,8 @@ final class NpcManager{
 
 	public function setBlockId(string $id, string $blockId) : bool{
 		$definition = $this->definitions[$id] ?? null;
-		if($definition === null){
+		$blockId = trim($blockId);
+		if($definition === null || !NpcDefinition::isValidBlockId($blockId) || ($blockId !== "" && $this->assets->parseBlock($blockId) === null)){
 			return false;
 		}
 		$definition->setBlockId($blockId);
@@ -994,6 +1003,21 @@ final class NpcManager{
 			min($maxBytes, 8 * 1024 * 1024),
 			min($timeout, 30)
 		));
+	}
+
+	private function isAllowedSkinUrl(string $url) : bool{
+		$parts = parse_url($url);
+		$host = is_array($parts) && is_string($parts["host"] ?? null) ? strtolower($parts["host"]) : "";
+		$rawHosts = $this->plugin->getConfig()->getNested("skin-url.allowed-hosts", []);
+		if($host === "" || !is_array($rawHosts)){
+			return false;
+		}
+		foreach($rawHosts as $allowedHost){
+			if(is_string($allowedHost) && strtolower(trim($allowedHost)) === $host){
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** @param array<string, mixed> $result */

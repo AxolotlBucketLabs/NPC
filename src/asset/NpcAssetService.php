@@ -175,6 +175,18 @@ final class NpcAssetService{
 		return null;
 	}
 
+	public function isValidSkinFile(string $relativePath) : bool{
+		if(trim($relativePath) === ""){
+			return true;
+		}
+		if(!NpcDefinition::isValidAssetPath($relativePath)){
+			return false;
+		}
+		$path = $this->plugin->getDataFolder() . "skins" . DIRECTORY_SEPARATOR . $relativePath;
+		$size = is_file($path) ? filesize($path) : false;
+		return is_int($size) && in_array($size, Skin::ACCEPTED_SKIN_SIZES, true);
+	}
+
 	private function readSkinAsset(string $relativePath, int $maxBytes) : string{
 		if($relativePath === ""){
 			return "";

@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use function array_values;
 use function count;
 use function array_filter;
+use function filter_var;
 use function in_array;
 use function is_array;
 use function is_finite;
@@ -16,12 +17,15 @@ use function is_numeric;
 use function is_string;
 use function max;
 use function min;
+use function parse_url;
 use function preg_match;
+use function strlen;
 use function str_contains;
 use function str_starts_with;
 use function str_replace;
 use function strtolower;
 use function trim;
+use const FILTER_VALIDATE_IP;
 
 final class NpcDefinition{
 	/** @var list<string> */
@@ -239,6 +243,40 @@ final class NpcDefinition{
 	}
 
 	public function getId() : string{ return $this->id; }
+
+	public static function isValidAssetPath(string $path) : bool{
+		return trim($path) === "" || self::normalizeAssetPath($path) !== "";
+	}
+
+	public static function isValidSkinUrl(string $url) : bool{
+		$url = trim($url);
+		if($url === ""){
+			return true;
+		}
+		$parts = parse_url($url);
+		if(self::normalizeUrl($url) === "" || !is_array($parts)){
+			return false;
+		}
+		$scheme = $parts["scheme"] ?? null;
+		$host = $parts["host"] ?? null;
+		$port = $parts["port"] ?? null;
+		return is_string($scheme) && strtolower($scheme) === "https" && is_string($host) && $host !== "" && ($port === null || $port === 443) && !isset($parts["user"]) && !isset($parts["pass"]);
+	}
+
+	public static function isValidBlockId(string $blockId) : bool{
+		return trim($blockId) === "" || self::normalizeBlockId($blockId) !== "";
+	}
+
+	public static function isValidQueryHost(string $host) : bool{
+		$host = trim($host);
+		if($host === "" || strlen($host) > 253 || preg_match('/[\s\/?#@]/', $host) === 1){
+			return false;
+		}
+		if(filter_var($host, FILTER_VALIDATE_IP) !== false){
+			return true;
+		}
+		return preg_match('/^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*\.?$/D', $host) === 1;
+	}
 	public function getWorld() : string{ return $this->world; }
 	public function getX() : float{ return $this->x; }
 	public function getY() : float{ return $this->y; }
