@@ -441,16 +441,16 @@
         },
         {
             "name": "dktapps/pmforms",
-            "version": "2.3.1",
+            "version": "2.3.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/AxolotlBucketLabs/pmforms.git",
-                "reference": "d1216886a00a5fa24ea4eaae4605750fd8d125a9"
+                "reference": "50210fda2208b5a6f9f9d8d54648766133075b58"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/AxolotlBucketLabs/pmforms/zipball/d1216886a00a5fa24ea4eaae4605750fd8d125a9",
-                "reference": "d1216886a00a5fa24ea4eaae4605750fd8d125a9",
+                "url": "https://api.github.com/repos/AxolotlBucketLabs/pmforms/zipball/50210fda2208b5a6f9f9d8d54648766133075b58",
+                "reference": "50210fda2208b5a6f9f9d8d54648766133075b58",
                 "shasum": ""
             },
             "require": {
@@ -485,9 +485,9 @@
             ],
             "description": "Form API library for PocketMine-MP plugins",
             "support": {
-                "source": "https://github.com/AxolotlBucketLabs/pmforms/tree/2.3.1"
+                "source": "https://github.com/AxolotlBucketLabs/pmforms/tree/2.3.2"
             },
-            "time": "2026-11-05T13:20:25+00:00"
+            "time": "2026-12-20T02:54:34+00:00"
         },
         {
             "name": "netresearch/jsonmapper",
